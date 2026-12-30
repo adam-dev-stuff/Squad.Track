@@ -1,0 +1,90 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Squad Tracker Lite</title>
+<meta name="claude:search" content="A football coaching record app with a squad list, player profiles, 1 to 5 assessments, individual development plans and placement handovers. Plain, neutral layout for phone and laptop.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{color-scheme:light;--bg:#f6f7f8;--card:#fff;--ink:#1c2228;--mute:#5d6670;--line:#dde1e5;--acc:#24476b;--on:#fff;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#171a1d;--card:#20242a;--ink:#e8eaed;--mute:#a3abb4;--line:#353b43;--acc:#9dbfe0;--on:#14202b}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#171a1d;--card:#20242a;--ink:#e8eaed;--mute:#a3abb4;--line:#353b43;--acc:#9dbfe0;--on:#14202b}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:680px;margin:auto;padding:16px}h1{font-size:1.5rem;margin:8px 0}h2{font-size:1.1rem;margin:24px 0 8px}
+.m{color:var(--mute);font-size:.9rem}.box{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:0 14px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}.box>.it{padding:12px 0;border-bottom:1px solid var(--line)}.box>.it:last-child{border:0}
+button{font:inherit;cursor:pointer;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:6px;padding:8px 14px;min-height:42px}
+button.p,.sc button.on{background:var(--acc);border-color:var(--acc);color:var(--on)}button.l{border:0;background:none;color:var(--acc);padding:8px 0}
+a.pl{display:flex;justify-content:space-between;gap:12px;color:inherit;cursor:pointer}
+nav{display:flex;border-bottom:1px solid var(--line);margin:12px 0}nav button{flex:1;border:0;background:none;border-bottom:3px solid transparent;border-radius:0;color:var(--mute);padding:8px 2px}nav button.on{border-color:var(--acc);color:var(--ink)}
+label{display:block;margin:12px 0 4px;font-size:.9rem;color:var(--mute)}input,select,textarea{font:inherit;width:100%;padding:8px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink)}textarea{min-height:76px}
+.sc{display:flex;gap:4px}.sc button{width:40px;padding:0}.acts{display:flex;gap:8px;margin:16px 0}:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+</style></head><body><main id="app">Loading your squad…</main>
+<script>
+const CATS=[['tech','Technical',['Ball mastery','Passing','Receiving','Shooting','Heading','Dribbling','Execute under pressure']],['tact','Tactical',['Understanding of space','Positioning','Decision-making in possession','Decision-making out of possession','Game awareness']],['phys','Physical',['Agility','Balance','Coordination','Speed','Strength','Endurance','Robustness']],['psych','Psychological',['Confidence','Concentration','Communication','Resilience','Motivation','Ability to cope with setbacks']],['soc','Social',['Enjoyment','Relationship with teammates','Extroverted / introverted','Respect','Leadership']]];
+const AGES=['U8','U9','U10','U11','U12','U13','U14','U15','U16','U17+'],KEY='squad-lite';
+let P=[],V={n:'list',tab:'pro',g:'All'},col=null,q=Promise.resolve(),msg='',offline=false;
+const $=id=>document.getElementById(id),val=id=>$(id).value.trim(),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const today=()=>new Date().toLocaleDateString('en-CA'),fd=d=>d?new Date(d+'T12:00').toLocaleDateString('en-IE',{day:'numeric',month:'short',year:'numeric'}):'';
+const cur=()=>P.find(p=>p.id===V.id),uid=()=>'x'+Date.now().toString(36);
+const inp=(id,l,v,t='text')=>`<label for="${id}">${l}</label><input id="${id}" type="${t}" value="${esc(v)}">`;
+const area=(id,l,v)=>`<label for="${id}">${l}</label><textarea id="${id}">${esc(v)}</textarea>`;
+const sel=(id,l,o,v)=>`<label for="${id}">${l}</label><select id="${id}">${o.map(x=>`<option${x===v?' selected':''}>${x}</option>`).join('')}</select>`;
+const btn=(a,t,c='',x='')=>`<button type="button" class="${c}" data-a="${a}" data-x="${x}">${t}</button>`;
+const box=(a,none)=>`<div class="box">${a.length?a.map(h=>`<div class="it">${h}</div>`).join(''):`<div class="it m">${none}</div>`}</div>`;
+function save(p,del){
+ if(col){const d=JSON.parse(JSON.stringify(p));q=q.then(()=>del?col.doc(p.id).delete():col.doc(p.id).set(d)).catch(()=>{msg='That change didn’t save. Check your connection and save again.';draw()})}
+ else try{localStorage.setItem(KEY,JSON.stringify(P))}catch(e){msg='This browser is not saving data.'}
+}
+const avg=(r,c)=>{const v=c[2].map((n,i)=>n.startsWith('Extro')?0:r[c[0]+i]).filter(Boolean);return v.length?(v.reduce((a,b)=>a+b)/v.length).toFixed(1):'–'};
+function form(p={}){return `<h1>${p.id?'Edit player':'Add player'}</h1>${inp('fn','Name',p.name)}${inp('fd','Date of birth',p.dob,'date')}${sel('fa','Age group',AGES,p.age||'U13')}${sel('fu','Also plays with',['None',...AGES],p.up||'None')}${sel('ff','Preferred foot',['Right','Left','Both'],p.foot)}<div class="acts">${btn('savep','Save player','p')}${btn(p.id?'back':'list','Cancel')}</div>`}
+function profile(p){const a=p.as[0];return box([['Date of birth',p.dob?`${fd(p.dob)} (born Q${Math.ceil((+p.dob.slice(5,7))/3)})`:'Not set'],['Age group',p.age],['Also plays with',p.up],['Preferred foot',p.foot]].map(r=>`<div class="row"><span class="m">${r[0]}</span><span>${esc(r[1])}</span></div>`))+`<h2>Latest assessment</h2>`+box(a?CATS.map(c=>`<div class="row"><span>${c[1]}</span><b>${avg(a.r,c)}</b></div>`):[],'Not assessed yet.')+`<div class="acts">${btn('edit','Edit player')}${btn('del',V.arm?'Tap again to delete':'Delete player')}</div>`}
+function assessments(p){return `<div class="acts">${btn('new','New assessment','p')}</div>`+box(p.as.map(a=>`<details><summary>${fd(a.date)}</summary>${CATS.map(c=>`<div class="row"><span>${c[1]}</span><b>${avg(a.r,c)}</b></div><div class="m">${c[2].map((n,i)=>a.r[c[0]+i]?n+' '+a.r[c[0]+i]:'').filter(Boolean).join(', ')}</div>`).join('')}<p>${esc(a.notes)}</p></details>`),'No assessments yet.')}
+function rate(p){return `<h1>Assess ${esc(p.name)}</h1><p class="m">1 to 5. Tap again to clear, and skip anything you didn’t see.</p>${inp('ad','Date',V.date,'date')}`+CATS.map(c=>`<h2>${c[1]}</h2>${c[0]==='phys'?'<p class="m">Judge against the player’s own progress. Allow for birth month and growth spurts.</p>':''}`+box(c[2].map((n,i)=>`<div class="row"><span>${n}${n.startsWith('Extro')?'<div class="m">1 extrovert, 5 introverted. Not averaged.</div>':''}</span><span class="sc">${[1,2,3,4,5].map(v=>btn('pip',v,V.r[c[0]+i]===v?'on':'',c[0]+i)).join('')}</span></div>`))).join('')+area('an','Coach notes','')+`<div class="acts">${btn('savea','Save assessment','p')}${btn('back','Cancel')}</div>`}
+function plan(p){const d=p.idp;return area('ps','Strengths',d.s)+area('pf','Main development focus',d.f)+`<div class="acts">${btn('saveidp','Save plan','p')}</div><h2>Goals</h2>`+box(d.goals.map((g,i)=>`<div class="row"><b>${esc(g.t)}</b>${btn('goal',g.done?'Achieved':'Mark achieved','',i)}</div><div class="m">${g.due?'Review by '+fd(g.due):''}</div><div>${esc(g.act)}</div>`),'No goals yet.')+`<details><summary class="m">Add a goal</summary>${inp('gt','Goal','')}${area('ga','What you and the player will do','')}${inp('gd','Review date','','date')}<div class="acts">${btn('addg','Add goal')}</div></details><h2>Reviews</h2>`+box(d.rev.map(r=>`<div class="m">${fd(r.date)}</div>${esc(r.text)}`),'No reviews yet.')+area('rv','Log a review','')+`<div class="acts">${btn('addr','Save review')}</div>`}
+function hand(p){return box(p.pl.map((x,i)=>`<b>With ${x.to}</b><div class="m">${fd(x.start)} to ${fd(x.end)}</div><div>${esc(x.why)}</div><p>${esc(x.note)}</p><details${V.open===i?' open':''}><summary>${x.rec?'End review: '+x.rec:'Write end review'}</summary>${area('es'+i,'Strengths shown',x.str)}${area('en'+i,'Next steps',x.next)}${sel('er'+i,'Recommendation',['Continue','Extend placement','Return to home team','Move up permanently'],x.rec)}<div class="acts">${btn('end','Save review','',i)}</div></details>`),'No placements yet.')+`<h2>New placement</h2>${sel('ht','Host age group',AGES,p.up!=='None'?p.up:'U15')}${inp('hs','Start',today(),'date')}${inp('he','End','','date')}${inp('hw','Reason','')}${area('hn','Handover note','')}<div class="acts">${btn('addpl','Save placement','p')}</div>`}
+function draw(){
+ const p=cur();let h='';
+ if(V.n==='form')h=form(p);
+ else if(V.n==='rate')h=rate(p);
+ else if(V.n==='player')h=btn('list','Back to squad','l')+`<h1>${esc(p.name)}</h1><nav>${[['pro','Profile'],['as','Assessments'],['idp','Plan'],['ho','Handover']].map(t=>btn('tab',t[1],V.tab===t[0]?'on':'',t[0])).join('')}</nav>`+({pro:profile,as:assessments,idp:plan,ho:hand})[V.tab](p);
+ else{const list=P.filter(p=>V.g==='All'||p.age===V.g||p.up===V.g).sort((a,b)=>a.name.localeCompare(b.name));
+  h=`<div class="row"><h1>Squad</h1>${btn('add','Add player','p')}</div>${sel('grp','Age group',['All',...AGES],V.g)}<p class="m">${list.length} player${list.length===1?'':'s'}</p>`+box(list.map(p=>`<a class="pl" tabindex="0" role="button" data-a="open" data-x="${p.id}"><b>${esc(p.name)}</b><span class="m">${p.age}${p.up!=='None'?', also '+p.up:''}</span></a>`),'No players here yet. Add your first one.')+`<h2>Backup</h2><div class="acts">${window.claude?btn('copy','Copy backup'):btn('file','Download backup file')}</div><div id="out"></div><label for="rf">Restore from a backup file</label><input id="rf" type="file" accept=".json,.txt"><details><summary class="m">Or paste backup text</summary>${area('rt','Backup text','')}<div class="acts">${btn('paste','Restore')}</div></details><div id="pre" role="status"></div>${col?'':'<p class="m">Saved on this device only.</p>'}${offline?'<p class="m">Ready to use offline.</p>':''}`}
+ $('app').innerHTML=(msg?`<p role="alert">${msg}</p>`:'')+h;
+}
+const num=v=>Number.isInteger(v)&&v>0&&v<6,str=o=>o===undefined||typeof o==='string';
+const ok=p=>p&&/^x[a-z0-9]+$/.test(p.id)&&typeof p.name==='string'&&str(p.dob)&&AGES.includes(p.age)&&['None',...AGES].includes(p.up)&&Array.isArray(p.as)&&p.as.every(a=>a&&typeof a.date==='string'&&a.r&&Object.values(a.r).every(num))&&Array.isArray(p.pl)&&p.pl.every(x=>x&&AGES.includes(x.to)&&[undefined,'Continue','Extend placement','Return to home team','Move up permanently'].includes(x.rec))&&p.idp&&Array.isArray(p.idp.goals)&&Array.isArray(p.idp.rev);
+let pending=null;
+function check(text){let d;try{d=JSON.parse(text)}catch(e){}
+ if(!Array.isArray(d)||!d.length||!d.every(ok)){pending=null;$('pre').textContent='That isn’t a complete Squad Tracker Lite backup. Nothing was changed.';return}
+ pending=d;const n=d.filter(x=>P.some(p=>p.id===x.id)).length;
+ $('pre').innerHTML=`<p>This backup adds ${d.length-n} and replaces ${n} of your players. Replaced players lose any changes made since the backup.</p>${btn('restore','Restore backup','p')}`}
+const acts={
+ restore(){if(!pending)return;pending.forEach(x=>{const i=P.findIndex(p=>p.id===x.id);if(i<0)P.push(x);else P[i]=x;save(x)});pending=null;V.g='All'},
+ list(){V={n:'list',g:V.g,tab:'pro'}},add(){V.n='form';V.id=null},open(x){Object.assign(V,{n:'player',id:x,tab:'pro',arm:0,open:null})},
+ tab(x){V.tab=x;V.arm=0},edit(){V.n='form'},back(){V.n='player'},
+ savep(){const name=val('fn');if(!name){msg='Enter a name to save the player.';return false}let p=cur();if(!p){p={id:uid(),as:[],pl:[],idp:{s:'',f:'',goals:[],rev:[]}};P.push(p)}Object.assign(p,{name,dob:val('fd'),age:val('fa'),up:val('fu'),foot:val('ff')});save(p);Object.assign(V,{n:'player',id:p.id,tab:'pro'})},
+ del(){if(!V.arm){V.arm=1;return}const p=cur();P=P.filter(x=>x!==p);save(p,true);acts.list()},
+ new(){Object.assign(V,{n:'rate',r:{},date:today()})},
+ savea(){const p=cur();if(!Object.keys(V.r).length){msg='Rate at least one item to save.';return false}p.as.push({date:val('ad')||today(),r:V.r,notes:val('an')});p.as.sort((a,b)=>b.date.localeCompare(a.date));save(p);V.n='player'},
+ saveidp(){const p=cur();p.idp.s=val('ps');p.idp.f=val('pf');save(p)},
+ addg(){const p=cur(),t=val('gt');if(!t)return false;acts.saveidp();p.idp.goals.push({t,act:val('ga'),due:val('gd')});save(p)},
+ goal(i){const p=cur();acts.saveidp();p.idp.goals[i].done=!p.idp.goals[i].done;save(p)},
+ addr(){const p=cur(),text=val('rv');if(!text)return false;acts.saveidp();p.idp.rev.unshift({date:today(),text});save(p)},
+ addpl(){const p=cur(),x={to:val('ht'),start:val('hs'),end:val('he'),why:val('hw'),note:val('hn')};if(!x.start||!x.end||x.end<x.start){msg='Choose an end date on or after the start date.';return false}p.pl.unshift(x);V.open=null;save(p)},
+ end(i){const p=cur();Object.assign(p.pl[i],{str:val('es'+i),next:val('en'+i),rec:val('er'+i)});V.open=null;save(p)}
+};
+document.addEventListener('click',e=>{const t=e.target.closest('[data-a]');if(!t)return;const a=t.dataset.a,x=t.dataset.x;msg='';
+ if(a==='pip'){const v=+t.textContent;if(V.r[x]===v)delete V.r[x];else V.r[x]=v;[...t.parentNode.children].forEach(b=>b.classList.toggle('on',V.r[x]===+b.textContent));return}
+ if(a==='paste'){check(val('rt'));return}
+ if(a==='file'){const l=document.createElement('a');l.href=URL.createObjectURL(new Blob([JSON.stringify(P)],{type:'application/json'}));l.download='squad-backup-'+today()+'.json';l.click();return}
+ if(a==='copy'){const s=JSON.stringify(P),show=()=>{$('out').innerHTML=`<textarea readonly>${esc(s)}</textarea>`};navigator.clipboard?navigator.clipboard.writeText(s).then(()=>{$('out').textContent='Copied.'},show):show();return}
+ const y=scrollY,was=V.n+V.tab+V.id;
+ if(acts[a](x)===false){let m=document.querySelector('[role=alert]');if(!m){m=document.createElement('p');m.setAttribute('role','alert');t.parentNode.before(m)}m.textContent=msg||'Fill in the field first.';msg='';return}
+ draw();scrollTo(0,was===V.n+V.tab+V.id?y:0)});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('a.pl'))e.target.click()});
+document.addEventListener('change',e=>{if(e.target.id==='grp'){V.g=e.target.value;draw()}if(e.target.id==='rf'&&e.target.files[0])e.target.files[0].text().then(check)});
+if(!window.claude&&location.protocol==='https:'&&'serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').catch(()=>{});navigator.serviceWorker.ready.then(()=>{offline=true;if(V.n==='list'&&!pending&&!($('rt')&&$('rt').value))draw()})}
+(async()=>{
+ const db=window.claude?await claude.use('db'):null,user=db?await claude.use('user'):null;
+ if(db&&user){const c=db.collection('data/users/'+await user.id());P=(await c.get()).docs.map(d=>JSON.parse(JSON.stringify(d.data())));col=c}
+ else try{P=JSON.parse(localStorage.getItem(KEY))||[]}catch(e){}
+ draw();
+})().catch(()=>{$('app').textContent='Your saved squad couldn’t be loaded. Nothing has been changed. Reload to try again.'});
+</script></body></html>
